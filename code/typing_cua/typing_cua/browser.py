@@ -76,12 +76,17 @@ class Browser:
                 self.submitted = False
             field = self.page.locator(self.field_selector)
             if self.driver_kind == "cua":
-                await self.page.bring_to_front()
-                await field.focus()
-                await self._settled(self._key("A", ["CTRL"]))
-                if not current():
-                    return None
-                await self._settled(self._type(query))
+                previous = await field.input_value()
+                if previous != query:
+                    await self.page.bring_to_front()
+                    await field.focus()
+                    selection = await field.evaluate("e => [e.selectionStart,e.selectionEnd]")
+                    append = bool(previous) and query.startswith(previous) and selection == [len(previous)] * 2
+                    if not append:
+                        await self._settled(self._key("A", ["CTRL"]))
+                    if not current():
+                        return None
+                    await self._settled(self._type(query[len(previous):] if append else query))
             else:
                 await field.fill(query)
             await self.page.wait_for_function(
