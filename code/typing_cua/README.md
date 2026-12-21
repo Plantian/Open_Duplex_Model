@@ -19,6 +19,8 @@
 从项目根目录执行，使用 Python 3.11：
 
 ```bash
+git clone --branch typing-cua-prototype https://github.com/Plantian/Open_Duplex_Model.git
+cd Open_Duplex_Model
 uv venv --python /usr/bin/python3.11 --system-site-packages .venv
 uv pip install --python .venv/bin/python -e 'code/typing_cua[test,cua]'
 sudo apt-get update
@@ -73,3 +75,5 @@ ssh -N -L 18080:127.0.0.1:8080 typing-cua-trial
 检查增量预填、打字不提交、完整 OK 提交一次、新输入替换旧内容、取消不提交。对真实 4B 报告 warmup 后的模型耗时、浏览器输入耗时与客户端可见耗时；至少 20 个查询统计 P50 / P95 和小于 1 秒的比例。离线测试结果与 NPU 模型结果分别保存。
 
 2026-12-21 本地初次闭环：真实 Chromium + CUA，四次输入到画面可见 **344–430 ms**，不含 4B 推理；独立表单回执确认只提交一次「北京的天气」。
+
+最终 20 查询本地链路测试：**20/20 预填成功，客户端可见 P50 356 ms、P95 422 ms，20/20 小于 1 秒**。模型为明确标注的离线 fixture；这些数值用于测量真实桌面输入与显示开销，4B 在 910B 上的端到端指标另行测量。
