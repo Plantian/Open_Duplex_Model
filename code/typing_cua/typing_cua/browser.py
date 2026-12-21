@@ -73,6 +73,7 @@ class Browser:
             if self.submitted:
                 if not await self.page.locator(self.field_selector).count():
                     await self.page.goto(self.url, wait_until="domcontentloaded")
+                    await self.page.locator(self.field_selector).wait_for(state="visible")
                 self.submitted = False
             field = self.page.locator(self.field_selector)
             if self.driver_kind == "cua":
@@ -120,7 +121,21 @@ class Browser:
     async def reset(self, current):
         async with self.lock:
             if current():
-                await self.page.goto(self.url, wait_until="domcontentloaded")
+                field = self.page.locator(self.field_selector)
+                if not await field.count():
+                    await self.page.goto(self.url, wait_until="domcontentloaded")
+                    await field.wait_for(state="visible")
+                if not current():
+                    return
+                if self.driver_kind == "cua":
+                    await self.page.bring_to_front()
+                    await field.focus()
+                    await self._settled(self._key("A", ["CTRL"]))
+                    if not current():
+                        return
+                    await self._settled(self._key("BACKSPACE"))
+                else:
+                    await field.fill("")
                 self.revision = 0
                 self.submitted = False
 

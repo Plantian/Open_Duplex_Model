@@ -24,7 +24,7 @@ from .session import Session
 def create_app(args) -> FastAPI:
     local_host = "[::1]" if args.host == "::" else "127.0.0.1"
     browser = Browser(
-        "https://www.bing.com/?cc=cn&setlang=zh-hans" if args.search_engine == "bing"
+        "https://cn.bing.com/?setlang=zh-hans" if args.search_engine == "bing"
         else f"http://{local_host}:{args.port}/sandbox", args.driver, args.headless,
         field_selector="#sb_form_q" if args.search_engine == "bing" else "#query",
     )
