@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
 import threading
 import time
 from contextlib import asynccontextmanager
@@ -14,13 +15,22 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
 
+def tokenize_messages(tokenizer, messages, device):
+    prompt = tokenizer.apply_chat_template(messages, tokenize=False,
+                                           add_generation_prompt=True, enable_thinking=False)
+    return tokenizer(prompt, return_tensors="pt").to(device)
+
+
 def create_app(args):
     engine = {}
     inference_lock = asyncio.Lock()
 
     @asynccontextmanager
     async def lifespan(app):
+        os.environ["OMP_NUM_THREADS"] = str(args.threads)
+        os.environ["MKL_NUM_THREADS"] = str(args.threads)
         import torch
+        torch.set_num_threads(args.threads)
         if args.device.startswith("npu"):
             import torch_npu  # registers the NPU backend in the supplied image
         from transformers import AutoModelForImageTextToText, AutoTokenizer
@@ -32,13 +42,9 @@ def create_app(args):
                 attn_implementation="eager",
             ).to(args.device).eval()
             engine.update(model=model, tokenizer=tokenizer)
-            tokens = tokenizer.apply_chat_template(
-                [{"role": "user", "content": "只回复 OK"}], tokenize=True,
-                add_generation_prompt=True, enable_thinking=False, return_tensors="pt")
-            if isinstance(tokens, dict):
-                tokens = tokens["input_ids"]
+            tokens = tokenize_messages(tokenizer, [{"role": "user", "content": "只回复 OK"}], args.device)
             with torch.inference_mode():
-                model.generate(input_ids=tokens.to(args.device), max_new_tokens=2, do_sample=False)
+                model.generate(**tokens, max_new_tokens=2, do_sample=False)
             if args.device.startswith("npu"):
                 torch.npu.synchronize()
             print(json.dumps({"kind": "model_ready", "model": args.model,
@@ -80,9 +86,7 @@ def create_app(args):
 
             async with inference_lock:
                 tokenizer = engine["tokenizer"]
-                prompt = tokenizer.apply_chat_template(messages, tokenize=False,
-                                                       add_generation_prompt=True, enable_thinking=False)
-                inputs = tokenizer(prompt, return_tensors="pt").to(args.device)
+                inputs = tokenize_messages(tokenizer, messages, args.device)
                 streamer = TextIteratorStreamer(tokenizer, skip_prompt=True, skip_special_tokens=True, timeout=.1)
 
                 def run():
@@ -134,6 +138,7 @@ def main():
     parser.add_argument("--device", default="npu:0")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8091)
+    parser.add_argument("--threads", type=int, default=4)
     args = parser.parse_args()
     uvicorn.run(create_app(args), host=args.host, port=args.port)
 

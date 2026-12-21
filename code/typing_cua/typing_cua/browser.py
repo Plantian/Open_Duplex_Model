@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import os
 import time
+from urllib.parse import parse_qs, urlparse
 
 from playwright.async_api import async_playwright
 
@@ -10,10 +11,12 @@ from playwright.async_api import async_playwright
 class Browser:
     """Playwright owns the isolated window and reads postconditions; CUA can deliver native input."""
 
-    def __init__(self, url: str, driver: str = "cua", headless: bool = False):
+    def __init__(self, url: str, driver: str = "cua", headless: bool = False,
+                 field_selector: str = "#query"):
         self.url = url
         self.driver_kind = driver
         self.headless = headless
+        self.field_selector = field_selector
         self.lock = asyncio.Lock()
         self.revision = 0
         self.submitted = False
@@ -29,11 +32,12 @@ class Browser:
             proxy={"server": proxy_url, "bypass": "localhost,127.0.0.1"} if proxy_url else None,
         )
         self.page = await self.chromium.new_page(viewport={"width": 1060, "height": 650})
-        await self.page.goto(self.url)
+        await self.page.goto(self.url, wait_until="domcontentloaded")
+        await self.page.locator(self.field_selector).wait_for(state="visible")
         if self.driver_kind == "cua":
             from cua_driver import CuaDriver
             self.native = CuaDriver.create()
-        await self.page.locator("#query").focus()
+        await self.page.locator(self.field_selector).focus()
 
     async def _key(self, key: str, modifiers: list[str] | None = None):
         from cua_driver import ActionTarget, PressKeyInput
@@ -67,9 +71,10 @@ class Browser:
                 return None
             started = time.perf_counter()
             if self.submitted:
-                await self.page.goto(self.url)
+                if not await self.page.locator(self.field_selector).count():
+                    await self.page.goto(self.url, wait_until="domcontentloaded")
                 self.submitted = False
-            field = self.page.locator("#query")
+            field = self.page.locator(self.field_selector)
             if self.driver_kind == "cua":
                 await self.page.bring_to_front()
                 await field.focus()
@@ -80,7 +85,8 @@ class Browser:
             else:
                 await field.fill(query)
             await self.page.wait_for_function(
-                "q => document.querySelector('#query').value === q", arg=query, timeout=2500,
+                "([selector,q]) => document.querySelector(selector).value === q",
+                arg=[self.field_selector, query], timeout=2500,
             )
             # A new input can arrive during native typing. Only a current result is acknowledged.
             self.revision = revision if current() else 0
@@ -90,23 +96,26 @@ class Browser:
         async with self.lock:
             if not current() or self.revision != revision:
                 return None
-            if await self.page.locator("#query").input_value() != query:
+            if await self.page.locator(self.field_selector).input_value() != query:
                 raise RuntimeError("browser value changed before confirmation")
             if self.driver_kind == "cua":
-                await self.page.locator("#query").focus()
+                await self.page.locator(self.field_selector).focus()
                 if not current():
                     return None
                 await self._settled(self._key("ENTER"))
             else:
-                await self.page.locator("#query").press("Enter")
-            await self.page.wait_for_url(lambda url: "/sandbox" not in str(url), timeout=10000)
+                await self.page.locator(self.field_selector).press("Enter")
+            await self.page.wait_for_url(
+                lambda url: parse_qs(urlparse(str(url)).query).get("q") == [query],
+                wait_until="domcontentloaded", timeout=15000,
+            )
             self.submitted = True
             return self.page.url
 
     async def reset(self, current):
         async with self.lock:
             if current():
-                await self.page.goto(self.url)
+                await self.page.goto(self.url, wait_until="domcontentloaded")
                 self.revision = 0
                 self.submitted = False
 

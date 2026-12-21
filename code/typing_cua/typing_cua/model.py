@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import re
+import time
 from dataclasses import dataclass
 
 import httpx
@@ -79,6 +81,23 @@ class ModelClient:
                 except ValueError:
                     pass
         return parse_draft(content, text, self.model)
+
+    async def wait_ready(self, seconds: int = 600):
+        deadline = time.monotonic() + seconds
+        root = self.base_url.removesuffix("/v1")
+        while time.monotonic() < deadline:
+            try:
+                response = await self.client.get(root + "/health", timeout=2)
+                if response.is_success:
+                    try:
+                        if response.json().get("ready", True):
+                            return
+                    except ValueError:
+                        return
+            except httpx.HTTPError:
+                pass
+            await asyncio.sleep(1)
+        raise TimeoutError("model service did not become ready")
 
     async def close(self):
         await self.client.aclose()

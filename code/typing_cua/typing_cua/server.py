@@ -8,6 +8,7 @@ import os
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
+from importlib.resources import files
 from urllib.parse import urlencode, urlparse
 
 import httpx
@@ -21,11 +22,17 @@ from .session import Session
 
 
 def create_app(args) -> FastAPI:
-    browser = Browser(f"http://127.0.0.1:{args.port}/sandbox", args.driver, args.headless)
+    local_host = "[::1]" if args.host == "::" else "127.0.0.1"
+    browser = Browser(
+        "https://www.bing.com/?cc=cn&setlang=zh-hans" if args.search_engine == "bing"
+        else f"http://{local_host}:{args.port}/sandbox", args.driver, args.headless,
+        field_selector="#sb_form_q" if args.search_engine == "bing" else "#query",
+    )
     model = FixtureModel() if args.fixture_model else ModelClient(
         args.model_url, args.model_name, os.environ.get("TYPING_CUA_API_KEY", ""))
     events = []
-    runtime = {"ready": False, "error": None, "session": None, "submissions": [], "owner": None}
+    runtime = {"ready": False, "error": None, "session": None, "submissions": [], "owner": None,
+               "phase": "browser"}
     log_path = Path(args.output_dir) / "events.jsonl"
     log_path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -42,14 +49,18 @@ def create_app(args) -> FastAPI:
             async with httpx.AsyncClient(trust_env=False) as client:
                 for _ in range(100):
                     try:
-                        await client.get(f"http://127.0.0.1:{args.port}/health", timeout=.2)
+                        await client.get(f"http://{local_host}:{args.port}/health", timeout=.2)
                         break
                     except httpx.HTTPError:
                         await asyncio.sleep(.1)
                 else:
                     raise RuntimeError("gateway did not begin accepting requests")
             await browser.start()
+            if not args.fixture_model:
+                runtime["phase"] = "model"
+                await model.wait_ready()
             runtime["ready"] = True
+            runtime["phase"] = "ready"
             record({"kind": "browser_ready", "driver": args.driver})
         except Exception as exc:
             runtime["error"] = str(exc)[-2000:]
@@ -73,13 +84,13 @@ def create_app(args) -> FastAPI:
 
     @app.get("/")
     async def index():
-        return HTMLResponse((Path(__file__).parent / "web/index.html").read_text())
+        return HTMLResponse(files("typing_cua").joinpath("web/index.html").read_text())
 
     @app.get("/health")
     async def health():
         return {"ready": runtime["ready"], "error": runtime["error"], "driver": args.driver,
                 "model": "offline-fixture" if args.fixture_model else args.model_name,
-                "search_engine": args.search_engine}
+                "search_engine": args.search_engine, "phase": runtime["phase"]}
 
     @app.get("/events")
     async def event_list():
@@ -119,7 +130,8 @@ p{color:#607080}</style><h1>远端浏览器 · 搜索</h1>
     @app.websocket("/ws")
     async def conversation(ws: WebSocket):
         origin = ws.headers.get("origin")
-        if origin and urlparse(origin).netloc != ws.headers.get("host"):
+        allowed_hosts = {ws.headers.get("host"), ws.headers.get("x-forwarded-host")}
+        if origin and urlparse(origin).netloc not in allowed_hosts:
             await ws.close(code=1008)
             return
         await ws.accept()
@@ -131,6 +143,8 @@ p{color:#607080}</style><h1>远端浏览器 · 搜索</h1>
         send_lock = asyncio.Lock()
 
         async def emit(event):
+            if event.get("kind") == "submitted" and args.search_engine == "bing":
+                runtime["submissions"].append(event["query"])
             record(event)
             async with send_lock:
                 await ws.send_json(event)
@@ -169,7 +183,7 @@ def main():
     parser.add_argument("--model-url", default="http://127.0.0.1:8091/v1")
     parser.add_argument("--model-name", default="Qwen3.5-4B")
     parser.add_argument("--driver", choices=["cua", "playwright"], default="cua")
-    parser.add_argument("--search-engine", choices=["baidu", "fixture"], default="baidu")
+    parser.add_argument("--search-engine", choices=["bing", "baidu", "fixture"], default="bing")
     parser.add_argument("--fixture-model", action="store_true")
     parser.add_argument("--headless", action="store_true")
     parser.add_argument("--debounce-ms", type=int, default=100)

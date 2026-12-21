@@ -62,7 +62,7 @@ done
 if [[ "$ready" != true ]]; then tail -60 "$OUTPUT_DIR/model.log"; exit 1; fi
 xvfb-run -a -s '-screen 0 1200x900x24' dbus-run-session -- bash -c 'openbox --sm-disable >"$1/openbox.log" 2>&1 & shift; exec "$@"' _ "$OUTPUT_DIR" \\
   "$PYTHON_BIN" -m typing_cua.server --model-url http://127.0.0.1:8091/v1 --model-name Qwen3.5-4B \\
-  --driver cua --search-engine baidu --port 8080 --output-dir "$OUTPUT_DIR"
+  --driver cua --search-engine bing --port 8080 --output-dir "$OUTPUT_DIR"
 '''
     for option in config.get("options", []):
         if option.get("kind") == "debug":

@@ -34,5 +34,5 @@ fi
 xvfb-run -a -s '-screen 0 1200x900x24' dbus-run-session -- \
   bash "$script_dir/desktop_session.sh" \
   "$PYTHON_BIN" -m typing_cua.server --model-url "http://127.0.0.1:$MODEL_PORT/v1" \
-  --model-name Qwen3.5-4B --driver cua --search-engine baidu --port "$WEB_PORT" \
+  --model-name Qwen3.5-4B --driver cua --search-engine bing --port "$WEB_PORT" \
   --output-dir "$OUTPUT_DIR"
