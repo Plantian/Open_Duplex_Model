@@ -1,0 +1,57 @@
+[submodule "code/amphionlive"]
+	path = code/amphionlive
+	url = https://github.com/AmphionTeam/AmphionLive.git
+[submodule "code/bayling"]
+	path = code/bayling
+	url = https://github.com/BayLing-Models/BayLing-Duplex.git
+[submodule "code/cua"]
+	path = code/cua
+	url = https://github.com/trycua/cua.git
+[submodule "code/gander"]
+	path = code/gander
+	url = https://github.com/Omni-Interaction-Gander/Omni-Interaction-Agent.git
+[submodule "code/live-console"]
+	path = code/live-console
+	url = https://github.com/openai/openai-live-console.git
+[submodule "code/minicpm"]
+	path = code/minicpm
+	url = https://github.com/OpenBMB/MiniCPM-o.git
+[submodule "code/open-skydive"]
+	path = code/open-skydive
+	url = https://github.com/Valen-Team/open-skydive.git
+[submodule "code/personaplex"]
+	path = code/personaplex
+	url = https://github.com/NVIDIA/personaplex.git
+[submodule "code/pipecat"]
+	path = code/pipecat
+	url = https://github.com/pipecat-ai/pipecat.git
+[submodule "code/realtime-venus"]
+	path = code/realtime-venus
+	url = https://github.com/inclusionAI/Realtime-Venus.git
+[submodule "code/sage-interaction"]
+	path = code/sage-interaction
+	url = https://github.com/InternLM/Sage-Interaction.git
+[submodule "code/voicechat"]
+	path = code/voicechat
+	url = https://github.com/NVIDIA-NeMo/Speech.git
+[submodule "dataset/openadapt"]
+	path = dataset/openadapt
+	url = https://github.com/OpenAdaptAI/OpenAdapt.git
+[submodule "benchmark/duplexworld"]
+	path = benchmark/duplexworld
+	url = https://github.com/duplexworld/duplexworld-benchmark.git
+[submodule "benchmark/fdb"]
+	path = benchmark/fdb
+	url = https://github.com/DanielLin94144/Full-Duplex-Bench.git
+[submodule "benchmark/interactionbench"]
+	path = benchmark/interactionbench
+	url = https://github.com/avera-labs/InteractionBench.git
+[submodule "benchmark/omni-streamingeval"]
+	path = benchmark/omni-streamingeval
+	url = https://github.com/OpenBMB/Omni-DuplexEval.git
+[submodule "benchmark/omniinteract"]
+	path = benchmark/omniinteract
+	url = https://github.com/Lucky-Lance/OmniInteract.git
+[submodule "benchmark/tau"]
+	path = benchmark/tau
+	url = https://github.com/sierra-research/tau2-bench.git

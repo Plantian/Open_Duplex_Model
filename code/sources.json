@@ -1,0 +1,119 @@
+{
+  "as_of": "2026-12-21",
+  "sources": [
+    {
+      "path": "code/amphionlive",
+      "url": "https://github.com/AmphionTeam/AmphionLive.git",
+      "revision": "0df7720b843219d718bc89a2a0102d3906560473",
+      "branch": "main"
+    },
+    {
+      "path": "code/bayling",
+      "url": "https://github.com/BayLing-Models/BayLing-Duplex.git",
+      "revision": "41669ac04bbcbfaf5b1be3a2cc563e4b3752d041",
+      "branch": "main"
+    },
+    {
+      "path": "code/cua",
+      "url": "https://github.com/trycua/cua.git",
+      "revision": "86595176d1cc3d06a3eac2436e673a7c595d2aea",
+      "branch": "main"
+    },
+    {
+      "path": "code/gander",
+      "url": "https://github.com/Omni-Interaction-Gander/Omni-Interaction-Agent.git",
+      "revision": "847ad12f7c6d4d0f1768fcd5b89a9628576d5f24",
+      "branch": "main"
+    },
+    {
+      "path": "code/live-console",
+      "url": "https://github.com/openai/openai-live-console.git",
+      "revision": "5f64ecb3009d8274da9953c825d469ea6b6b67c3",
+      "branch": "main"
+    },
+    {
+      "path": "code/minicpm",
+      "url": "https://github.com/OpenBMB/MiniCPM-o.git",
+      "revision": "c338612890a93889f08be0155c62706c6e4d00ef",
+      "branch": "main"
+    },
+    {
+      "path": "code/open-skydive",
+      "url": "https://github.com/Valen-Team/open-skydive.git",
+      "revision": "41034095218f3599daeea2bab91df4a11d4a60c2",
+      "branch": "main"
+    },
+    {
+      "path": "code/personaplex",
+      "url": "https://github.com/NVIDIA/personaplex.git",
+      "revision": "5eaf65760b25b076478166b62a7b84c44bb81124",
+      "branch": "main"
+    },
+    {
+      "path": "code/pipecat",
+      "url": "https://github.com/pipecat-ai/pipecat.git",
+      "revision": "a5dc0dd4782b5df7a6750de03d47fa6d44b2a832",
+      "branch": "main"
+    },
+    {
+      "path": "code/realtime-venus",
+      "url": "https://github.com/inclusionAI/Realtime-Venus.git",
+      "revision": "e53ae8d5bde92b30364b26f2e4c13c9db7a8ffea",
+      "branch": "main"
+    },
+    {
+      "path": "code/sage-interaction",
+      "url": "https://github.com/InternLM/Sage-Interaction.git",
+      "revision": "faa38320305479696155fbbc883012567d638c68",
+      "branch": "main"
+    },
+    {
+      "path": "code/voicechat",
+      "url": "https://github.com/NVIDIA-NeMo/Speech.git",
+      "revision": "097dfe9e2f55baf653b83035868bdc89849f1b47",
+      "branch": "nemotron-labs-voicechat"
+    },
+    {
+      "path": "dataset/openadapt",
+      "url": "https://github.com/OpenAdaptAI/OpenAdapt.git",
+      "revision": "56a102a244c70e77ade676d1acdebe0d7e4a4a9f",
+      "branch": "main"
+    },
+    {
+      "path": "benchmark/duplexworld",
+      "url": "https://github.com/duplexworld/duplexworld-benchmark.git",
+      "revision": "0dc1afe2e8bad42cc7f0bf012bbd3469b69bdf0e",
+      "branch": "main"
+    },
+    {
+      "path": "benchmark/fdb",
+      "url": "https://github.com/DanielLin94144/Full-Duplex-Bench.git",
+      "revision": "35c6a95dfb0070341b148498d590b589e0f0ce55",
+      "branch": "main"
+    },
+    {
+      "path": "benchmark/interactionbench",
+      "url": "https://github.com/avera-labs/InteractionBench.git",
+      "revision": "65398945b6e153f6ac67173636cd76157f3c7b3d",
+      "branch": "main"
+    },
+    {
+      "path": "benchmark/omni-streamingeval",
+      "url": "https://github.com/OpenBMB/Omni-DuplexEval.git",
+      "revision": "962cec448ac37a377ffb963b476778777d11d346",
+      "branch": "main"
+    },
+    {
+      "path": "benchmark/omniinteract",
+      "url": "https://github.com/Lucky-Lance/OmniInteract.git",
+      "revision": "de304cef35fd9a50a5caadb5090c34cfbf0dd868",
+      "branch": "main"
+    },
+    {
+      "path": "benchmark/tau",
+      "url": "https://github.com/sierra-research/tau2-bench.git",
+      "revision": "17e07b1da2bbc0cadfddeea36412686e0604127b",
+      "branch": "dev/tau3"
+    }
+  ]
+}
