@@ -1,5 +1,7 @@
 # 从打字交互到 Skydive 风格的桌面 Agent
 
+下一版通用动作、中文流式 ASR 与语音执行语义见 [VOICE_CUA_PLAN.md](VOICE_CUA_PLAN.md)。
+
 ## 当前可运行的链路
 
 输入事件通过 WebSocket 进入 Session，100 ms 合并快速打字。Qwen3.5-4B 在 910B 上规划搜索参数，生成短 JSON；Session 校验输出并建立带版本的 ActionPlan。BingAdapter 在已知搜索框准备内容，Enter 执行，观察器读取地址、搜索框和结果标题。截图同时持续刷新。
