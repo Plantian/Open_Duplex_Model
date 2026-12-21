@@ -56,7 +56,7 @@ GPT-Live-1.2 原生持续视频与后端委托截图是两条不同路径。Dupl
 本仓库保存调研文档，19 个上游项目以 Git submodule 固定到已核对的 commit；文档中的上游源码链接也指向同一版本。媒体、权重与运行产物按各项目说明另行获取。完整来源清单见 [sources.json](code/sources.json)。
 
 ```bash
-git clone --recurse-submodules --shallow-submodules <本仓库地址>
+git clone --recurse-submodules --shallow-submodules https://github.com/Plantian/duplex_skydive_gpt_live.git
 ```
 
 只读文档时可以普通克隆；随后按需执行 `git submodule update --init --depth 1 code/gander`，或执行 `git submodule update --init --recursive --depth 1` 获取全部固定版本源码。
