@@ -1,0 +1,75 @@
+# 打字双工原型：Qwen3.5-4B + CUA
+
+目标：在输入「请搜索一下北京的天气」时预填远端浏览器；发送完整搜索请求，再发送 `OK` 时才提交。新输入使旧模型结果失效，停止撤销未执行的动作。输入到可见画面以 1 秒为优化目标，真实模型延迟需要在 910B 上测量。
+
+## 当前实现
+
+- 网页对话窗通过 WebSocket 持续发送输入；100 ms 合并快速输入，中文输入法在 composition 完成时发送。
+- Qwen3.5-4B 只提取 `{"query":"当前搜索内容"}`，关闭 thinking，流式返回，生成上限 96 tokens。输出必须来自当前输入的连续原文。
+- Chromium 运行在独立 X11 显示中。Playwright 管理窗口、定位已知搜索框并读取结果；**CUA Driver 负责原生键盘预填与 Enter 提交**。
+- 先使用一个固定搜索入口页面，确认后跳转到真实百度结果。首版重点是交互时序与速度；任意网站的视觉定位属于后续扩展。
+- 未发送完整请求时拒绝 OK；打字形成的 `O` / `OK` 不触发提交；新请求撤销等待中的确认；重复 OK 不重复执行。
+- 停止不能撤销已经发送到浏览器的提交。动作前检查任务版本，浏览器输入与结果读取串行，取消时等待当前原生输入结束再释放锁。
+- 页面显示输入到画面可见、模型提取、浏览器预填三种延迟；服务记录事件及浏览器真实表单请求。
+
+这是一套打字驱动的并发交互系统，当前不加载音频编码器或语音 Talker。
+
+## 本地安装与测试
+
+从项目根目录执行，使用 Python 3.11：
+
+```bash
+uv venv --python /usr/bin/python3.11 --system-site-packages .venv
+uv pip install --python .venv/bin/python -e 'code/typing_cua[test,cua]'
+sudo apt-get update
+sudo apt-get install -y xvfb openbox dbus-x11 x11-utils fonts-noto-cjk libnss3 libasound2 libgbm1
+.venv/bin/python -m playwright install chromium
+.venv/bin/python -m pytest code/typing_cua/tests -q
+```
+
+CUA Driver 的已验证 Python 包版本是 **0.73.7**；当前上游源码 0.80.0 尚未出现在本机可访问的包索引中。
+
+启动离线链路测试，打开 `http://127.0.0.1:18080`：
+
+```bash
+bash code/typing_cua/scripts/run_local.sh --port 18080 \
+  --fixture-model --driver cua --search-engine fixture \
+  --output-dir code/typing_cua/outputs/local
+```
+
+离线模式明确显示 `offline-fixture`，不加载模型，不报告 4B 推理效果。真实 Chromium 和 CUA 输入仍运行。测试真实对话窗、原生输入与独立提交回执：
+
+```bash
+.venv/bin/python code/typing_cua/scripts/smoke.py \
+  --output code/typing_cua/outputs/smoke
+```
+
+## 接入 910B
+
+参考任务：`d7ee9e5be89742b6`，Trial `480184124`，当前已结束。新任务继承镜像 **`d918p6n1enlc2v6hct20`**、集群 20 / 用户组 96、单张 `ASCEND910B2` 与 BN 挂载；原任务不修改。
+
+模型：`/mnt/bn/toutiao-arnold-hl/ymc/model/Qwen3.5-4B`。模型服务使用现有 `torch_npu` 与 Transformers，先以 eager 路径核实功能及延迟；网关也可接入已有的 OpenAI-compatible vLLM-Ascend 服务。
+
+任务入口必须明确展示模型服务和网关的参数。模型先完成加载与 warmup，随后启动图形显示和浏览器。桌面、HTTP/WebSocket 网关使用 CPU，模型占一张 NPU。
+
+可用手工启动入口（安装 wheel 和系统依赖之后）：
+
+```bash
+MODEL_PATH=/mnt/bn/toutiao-arnold-hl/ymc/model/Qwen3.5-4B \
+OUTPUT_DIR=/mnt/bn/toutiao-arnold-hl/ymc/infer_results/duplex_typing/first_run \
+bash code/typing_cua/scripts/run_910b.sh
+```
+
+从目标 Trial 实例复制 SSH 连接，保存为 `typing-cua-trial` 别名；本机转发网页端口：
+
+```bash
+ssh -N -L 18080:127.0.0.1:8080 typing-cua-trial
+```
+
+浏览器访问本机 `http://127.0.0.1:18080`。任务重试后按新的 Trial 重新连接。`execute-script` 用来检查进程和日志；持续交互使用独立 WebSocket 连接。
+
+## 验收
+
+检查增量预填、打字不提交、完整 OK 提交一次、新输入替换旧内容、取消不提交。对真实 4B 报告 warmup 后的模型耗时、浏览器输入耗时与客户端可见耗时；至少 20 个查询统计 P50 / P95 和小于 1 秒的比例。离线测试结果与 NPU 模型结果分别保存。
+
+2026-12-21 本地初次闭环：真实 Chromium + CUA，四次输入到画面可见 **344–430 ms**，不含 4B 推理；独立表单回执确认只提交一次「北京的天气」。

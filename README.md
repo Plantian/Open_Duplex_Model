@@ -42,6 +42,8 @@ GPT-Live-1.2 原生持续视频与后端委托截图是两条不同路径。Dupl
 
 ## 资料入口与当前状态
 
+已新增 [打字双工原型：Qwen3.5-4B + CUA](code/typing_cua/README.md)：输入时预填远端浏览器，发送 OK 后提交；包含真实桌面输入、取消、确认与延迟测试，910B 部署配置单独准备。
+
 - [2026 模型、训练与控制策略](code/research.md)
 - [Open Skydive 调用链与 GPT-Live 接口](code/guide.md)
 - [2026 Omni 与任务基准调研](benchmark/research.md)
