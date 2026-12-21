@@ -36,7 +36,7 @@ async def setup(model):
 
 
 @pytest.mark.asyncio
-async def test_confirmation_waits_for_the_final_model_result_and_only_submits_once():
+async def test_enter_waits_for_the_final_model_result_and_only_submits_once():
     release = asyncio.Event()
 
     class Model:
@@ -46,14 +46,13 @@ async def test_confirmation_waits_for_the_final_model_result_and_only_submits_on
 
     session, browser, events = await setup(Model())
     await session.receive({"kind": "message", "text": "北京天气"})
-    await session.receive({"kind": "message", "text": "OK"})
     await asyncio.sleep(.01)
     assert browser.submissions == []
     release.set()
     await session.worker
     await session.committer
     assert browser.submissions == ["北京天气"]
-    await session.receive({"kind": "message", "text": "OK"})
+    await session.receive({"kind": "message", "text": "北京天气"})
     assert browser.submissions == ["北京天气"]
     await session.close()
 
@@ -85,7 +84,7 @@ async def test_old_model_response_is_ignored_even_if_it_ignores_cancellation():
 
 
 @pytest.mark.asyncio
-async def test_typing_ok_does_not_submit_and_cancel_revokes_pending_confirmation():
+async def test_typing_does_not_submit_and_cancel_revokes_enter_request():
     release = asyncio.Event()
 
     class Model:
@@ -94,16 +93,30 @@ async def test_typing_ok_does_not_submit_and_cancel_revokes_pending_confirmation
             return Draft(text, "test")
 
     session, browser, _ = await setup(Model())
-    await session.receive({"kind": "message", "text": "搜索测试"})
+    await session.receive({"kind": "input", "text": "搜索测试"})
     revision = session.revision
-    await session.receive({"kind": "input", "text": "O"})
-    await session.receive({"kind": "input", "text": "OK"})
     assert session.revision == revision and not browser.submissions
-    await session.receive({"kind": "message", "text": "OK"})
+    await session.receive({"kind": "message", "text": "搜索测试"})
     await session.receive({"kind": "cancel"})
     release.set()
     await asyncio.sleep(.01)
     assert not browser.submissions
+    await session.close()
+
+
+@pytest.mark.asyncio
+async def test_prepared_input_executes_on_single_enter():
+    class Model:
+        async def extract(self, text):
+            return Draft(text, "test")
+
+    session, browser, _ = await setup(Model())
+    await session.receive({"kind": "input", "text": "测试查询"})
+    await session.worker
+    assert browser.value == "测试查询" and not browser.submissions
+    await session.receive({"kind": "message", "text": "测试查询"})
+    await session.committer
+    assert browser.submissions == ["测试查询"]
     await session.close()
 
 

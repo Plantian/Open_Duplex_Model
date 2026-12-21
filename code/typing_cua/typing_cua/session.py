@@ -2,19 +2,25 @@ from __future__ import annotations
 
 import asyncio
 import time
+from uuid import uuid4
 
-CONFIRM = {"ok", "确认", "提交", "开始"}
+from .harness import ActionPlan, BingAdapter
+
 CANCEL = {"取消", "停止", "停"}
 
 
 def control_preview(text: str) -> bool:
     value = text.strip().lower()
-    return bool(value) and any(word.startswith(value) for word in CONFIRM | CANCEL)
+    return bool(value) and any(word.startswith(value) for word in CANCEL)
 
 
 class Session:
     def __init__(self, model, browser, emit, debounce_ms: int = 100):
         self.model, self.browser, self.emit = model, browser, emit
+        self.adapter = BingAdapter(browser)
+        self.task_id = uuid4().hex
+        self.plan = None
+        self.last_executed_revision = 0
         self.debounce_ms = debounce_ms
         self.revision = 0
         self.prepared_revision = 0
@@ -38,13 +44,6 @@ class Session:
         if kind == "cancel" or (kind == "message" and text.strip().lower() in CANCEL):
             await self.cancel()
             return
-        if kind == "message" and text.strip().lower() in CONFIRM:
-            if not self.sealed:
-                await self.event("confirmation_refused", reason="先发送完整搜索请求，再发送 OK")
-            elif self.committer is None or self.committer.done():
-                target = self.revision
-                self.committer = asyncio.create_task(self.confirm(target))
-            return
         if kind not in {"input", "message"}:
             raise ValueError("unknown input event")
         if kind == "input" and control_preview(text):
@@ -53,6 +52,7 @@ class Session:
             self.sealed = True
             self.flush.set()
             await self.event("message_received")
+            self.start_execution()
             return
         if self.committer and not self.committer.done():
             self.committer.cancel()
@@ -61,6 +61,7 @@ class Session:
         self.revision += 1
         self.text = text
         self.query = None
+        self.plan = None
         self.prepared_revision = 0
         self.sealed = kind == "message"
         self.started = time.perf_counter()
@@ -68,6 +69,14 @@ class Session:
         self.changed.set()
         await self.event("input_received", text=text, client_seq=event.get("seq"))
         self.worker = asyncio.create_task(self.prepare(self.revision, text))
+        if kind == "message":
+            self.start_execution()
+
+    def start_execution(self):
+        if self.last_executed_revision == self.revision:
+            return
+        if self.committer is None or self.committer.done():
+            self.committer = asyncio.create_task(self.confirm(self.revision))
 
     async def prepare(self, revision: int, text: str):
         current = lambda: not self.closed and self.revision == revision
@@ -89,10 +98,12 @@ class Session:
                 await self.event("no_search_intent", model_ms=model_ms, backend=draft.backend)
                 return
             await self.event("prefill_started", query=draft.query, model_ms=model_ms, backend=draft.backend)
-            browser_ms = await self.browser.prefill(draft.query, revision, current)
+            plan = ActionPlan(self.task_id, revision, self.adapter.name, "search", draft.query)
+            browser_ms = await self.adapter.prepare(plan, current)
             if not current() or browser_ms is None:
                 return
             self.query = draft.query
+            self.plan = plan
             self.prepared_revision = revision
             self.changed.set()
             await self.event("prefilled", query=draft.query, model_ms=model_ms,
@@ -111,7 +122,7 @@ class Session:
         current = lambda: not self.closed and self.revision == revision
         started = time.perf_counter()
         try:
-            await self.event("confirmation_received")
+            await self.event("execution_requested")
             async with asyncio.timeout(15):
                 while current() and self.prepared_revision != revision:
                     self.changed.clear()
@@ -121,11 +132,20 @@ class Session:
                     await self.changed.wait()
                 if not current():
                     return
-                url = await self.browser.submit(self.query, revision, current)
+                url = await self.adapter.execute(self.plan, current)
                 if url is not None and current():
-                    self.sealed = False  # duplicate OK must not submit again
+                    self.sealed = False
+                    self.last_executed_revision = revision
                     await self.event("submitted", query=self.query, url=url,
                                      confirm_ms=(time.perf_counter() - started) * 1000)
+                    if hasattr(self.adapter, "observe"):
+                        try:
+                            evidence = await self.adapter.observe()
+                            if current():
+                                await self.event("search_results_observed", query=self.query, **evidence)
+                        except Exception as exc:
+                            if current():
+                                await self.event("search_results_unavailable", reason=str(exc)[:300])
         except asyncio.CancelledError:
             raise
         except Exception as exc:
@@ -136,6 +156,7 @@ class Session:
         self.revision += 1
         revision = self.revision
         self.query = None
+        self.plan = None
         self.text = ""
         self.sealed = False
         self.prepared_revision = 0
@@ -145,7 +166,7 @@ class Session:
         self.changed.set()
         self.flush.set()
         await self.event("cancelled")
-        self.worker = asyncio.create_task(self.browser.reset(lambda: self.revision == revision))
+        self.worker = asyncio.create_task(self.adapter.reset(lambda: self.revision == revision))
 
     async def close(self):
         self.closed = True

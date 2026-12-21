@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import io
 import os
 import time
 from urllib.parse import parse_qs, urlparse
@@ -18,6 +20,7 @@ class Browser:
         self.headless = headless
         self.field_selector = field_selector
         self.lock = asyncio.Lock()
+        self.capture_lock = asyncio.Lock()
         self.revision = 0
         self.submitted = False
 
@@ -118,6 +121,14 @@ class Browser:
             self.submitted = True
             return self.page.url
 
+    async def result_evidence(self) -> dict:
+        async with self.lock:
+            field = self.page.locator(self.field_selector)
+            titles = self.page.locator("#b_results .b_algo h2")
+            return {"actual_url": self.page.url, "page_title": await self.page.title(),
+                    "search_box": await field.input_value() if await field.count() else None,
+                    "result_titles": [s[:160] for s in (await titles.all_text_contents())[:3]]}
+
     async def reset(self, current):
         async with self.lock:
             if current():
@@ -139,9 +150,33 @@ class Browser:
                 self.revision = 0
                 self.submitted = False
 
-    async def capture(self) -> tuple[bytes, int]:
-        async with self.lock:
-            return await self.page.screenshot(type="jpeg", quality=70), self.revision
+    async def capture(self, source: str = "browser", image_format: str = "jpeg", quality: int = 92):
+        # Display capture has its own lane and continues while input / navigation is running.
+        async with self.capture_lock:
+            before = self.revision
+            if source == "desktop":
+                if not hasattr(self, "native"):
+                    raise ValueError("desktop preview requires the CUA driver")
+                from cua_driver import GetDesktopStateInput
+                result = await self.native.get_desktop_state(
+                    GetDesktopStateInput(session=None, screenshot_out_file=None))
+                if result.is_error or not result.images:
+                    raise RuntimeError(result.text or "desktop capture failed")
+                data = base64.b64decode(result.images[0].data_base64)
+                media_type = result.images[0].mime_type
+                if image_format == "jpeg":
+                    from PIL import Image
+                    output = io.BytesIO()
+                    Image.open(io.BytesIO(data)).convert("RGB").save(output, format="JPEG", quality=quality)
+                    data, media_type = output.getvalue(), "image/jpeg"
+            else:
+                options = {"type": image_format}
+                if image_format == "jpeg":
+                    options["quality"] = quality
+                data = await self.page.screenshot(**options)
+                media_type = "image/" + image_format
+            revision = before if before == self.revision else 0
+            return data, revision, media_type
 
     async def close(self):
         if hasattr(self, "native"):

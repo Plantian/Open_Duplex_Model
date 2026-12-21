@@ -97,11 +97,13 @@ def create_app(args) -> FastAPI:
         return {"events": events, "submissions": runtime["submissions"]}
 
     @app.get("/frame")
-    async def frame():
+    async def frame(source: str = "browser", image_format: str = "jpeg"):
         if not runtime["ready"]:
             return JSONResponse({"error": runtime["error"] or "starting"}, status_code=503)
-        data, revision = await browser.capture()
-        return Response(data, media_type="image/jpeg", headers={
+        if source not in {"browser", "desktop"} or image_format not in {"jpeg", "png"}:
+            return JSONResponse({"error": "invalid preview format"}, status_code=400)
+        data, revision, media_type = await browser.capture(source, image_format)
+        return Response(data, media_type=media_type, headers={
             "Cache-Control": "no-store", "X-Draft-Revision": str(revision)})
 
     @app.get("/sandbox")
@@ -113,7 +115,7 @@ button{font:22px sans-serif;padding:17px;background:#2563eb;color:white;border:0
 p{color:#607080}</style><h1>远端浏览器 · 搜索</h1>
 <form action="/go" method="get"><input id="query" name="q" autocomplete="off" autofocus>
 <button id="search" type="submit">搜索</button></form>
-<p>输入内容将实时出现在这里；发送 OK 后才提交。</p></html>""")
+<p>输入时准备搜索内容；按 Enter 后执行。</p></html>""")
 
     @app.get("/go")
     async def search(q: str):

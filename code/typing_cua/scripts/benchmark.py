@@ -38,13 +38,14 @@ async def main(args):
             text = "请搜索一下" + query
             try:
                 await page.locator("#input").fill(text)
-                await page.locator("#input").press("Enter")
-                await page.wait_for_function("q => document.querySelector('#status').textContent.includes('已预填「'+q+'」')"
+                await page.wait_for_function("query => document.querySelector('#status').textContent.startsWith('已准备')"
+                                             " && document.querySelector('#status').dataset.query === query"
                                              " && document.querySelector('#visible').textContent !== '—'",
                                              arg=query, timeout=15000)
                 values = await page.evaluate("Object.fromEntries(['visible','model','browser'].map(k=>"
                                              "[k,parseInt(document.querySelector('#'+k).textContent)]))")
-                results.append({"query": query, "ok": True, **values})
+                actual = await page.locator("#status").get_attribute("data-query")
+                results.append({"query": query, "prepared_query": actual, "ok": True, **values})
             except Exception as exc:
                 results.append({"query": query, "ok": False, "error": str(exc)[:500]})
             await page.locator("#cancel").click()

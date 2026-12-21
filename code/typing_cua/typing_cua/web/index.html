@@ -6,7 +6,7 @@
   <style>
     :root{font-family:system-ui,"Noto Sans CJK SC",sans-serif;color:#182b43;background:#eef3f8}
     *{box-sizing:border-box}body{margin:0}header{padding:22px 30px;background:#fff;border-bottom:1px solid #dce5ee}
-    h1{font-size:24px;margin:0 0 8px}p{margin:0;color:#60748b;font-size:14px}main{display:grid;grid-template-columns:390px 1fr;gap:20px;padding:22px;max-width:1600px;margin:auto}
+    h1{font-size:24px;margin:0 0 8px}p{margin:0;color:#60748b;font-size:14px}main{display:grid;grid-template-columns:330px 1fr;gap:20px;padding:22px;max-width:1900px;margin:auto}
     .panel{background:white;border:1px solid #dce5ee;border-radius:14px;overflow:hidden}.title{padding:16px 20px;font-weight:650;border-bottom:1px solid #edf1f5}
     #chat{height:340px;overflow:auto;padding:18px}.bubble{padding:12px 14px;border-radius:11px;margin:0 0 12px;line-height:1.6;font-size:14px;white-space:pre-wrap}
     .user{background:#e8f1ff;margin-left:25px}.assistant{background:#f2f5f8;margin-right:20px}.compose{padding:16px;border-top:1px solid #edf1f5}
@@ -14,24 +14,33 @@
     button{border:0;border-radius:8px;background:#2563eb;color:white;padding:10px 16px;cursor:pointer;font-size:14px}button.secondary{background:#e9eef5;color:#314b68}
     button:disabled{opacity:.45;cursor:default}.buttons{display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:10px}
     .hint{font-size:12px;margin-top:10px;line-height:1.6;color:#687d94}.status{padding:12px 20px;font-size:14px;background:#f7fafe;min-height:48px}
-    #preview{display:block;width:100%;height:min(50vh,450px);min-height:280px;object-fit:contain;background:#eaf0f6}.metrics{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid #edf1f5}
+    #screen{display:flex;align-items:center;justify-content:center;height:min(65vh,640px);min-height:300px;background:#eaf0f6;overflow:auto;position:relative}
+    #preview{display:block;max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain}
+    #screen.original{display:block}#screen.original #preview{max-width:none;max-height:none}
+    #screen:fullscreen{width:100vw;height:100vh;background:#15202b}#screen:fullscreen #preview{max-width:100%;max-height:100%;object-fit:contain}
+    .screen-tools{display:flex;gap:8px;align-items:center;padding:10px 16px;flex-wrap:wrap;border-bottom:1px solid #edf1f5;font-size:12px;color:#60748b}
+    .screen-tools select{border:1px solid #cbd8e5;padding:6px;border-radius:6px;background:white;color:#314b68}.screen-tools button{padding:7px 12px;font-size:12px}
+    .metrics{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid #edf1f5}
     .metric{padding:17px;border-right:1px solid #edf1f5}.metric span{display:block;font-size:12px;color:#6d8297}.metric b{font-size:22px;display:block;margin-top:7px}
     #mode{margin-top:10px;font-size:12px;color:#7a5260}details{padding:15px 20px}#events{font:12px ui-monospace,monospace;white-space:pre-wrap;max-height:160px;overflow:auto}
     @media(max-width:900px){main{grid-template-columns:1fr;padding:12px}header{padding:18px}.metrics{grid-template-columns:1fr 1fr 1fr}}
   </style>
 </head>
 <body>
-<header><h1>边打字，边行动</h1><p>输入搜索请求，看远端浏览器预填；发送「OK」后才提交。</p><div id="mode">正在连接…</div></header>
+<header><h1>边打字，边行动</h1><p>输入时准备动作，按一次 Enter 执行，随时停止。</p><div id="mode">正在连接…</div></header>
 <main>
   <section class="panel"><div class="title">实时对话</div><div id="chat"></div>
     <div class="compose"><textarea id="input" maxlength="400" placeholder="例如：请搜索一下北京的天气" disabled></textarea>
-      <div class="buttons"><button id="cancel" class="secondary" disabled>停止 / 清空</button><button id="send" disabled>发送 ↵</button></div>
-      <div class="hint">打字会自动更新搜索框。Enter 发送完整消息；再输入 OK 并按 Enter 确认。Shift + Enter 换行。</div>
+      <div class="buttons"><button id="cancel" class="secondary" disabled>停止 / 清空</button><button id="send" disabled>执行 ↵</button></div>
+      <div class="hint">打字会自动准备搜索内容。Enter 执行当前请求；Shift + Enter 换行。Esc 或停止按钮取消待执行动作。</div>
     </div>
   </section>
   <section class="panel"><div class="title">远端浏览器</div><div id="status" class="status">正在启动独立浏览器…</div>
-    <div class="metrics"><div class="metric"><span>输入 → 画面显示</span><b id="visible">—</b></div><div class="metric"><span>模型提取</span><b id="model">—</b></div><div class="metric"><span>浏览器预填</span><b id="browser">—</b></div></div>
-    <img id="preview" alt="远端浏览器画面">
+    <div class="metrics"><div class="metric"><span>输入 → 画面显示</span><b id="visible">—</b></div><div class="metric"><span>4B 规划</span><b id="model">—</b></div><div class="metric"><span>动作准备</span><b id="browser">—</b></div></div>
+    <div class="screen-tools"><label>画面 <select id="screen-source"><option value="browser">网页</option><option value="desktop">完整桌面</option></select></label>
+      <label>画质 <select id="screen-format"><option value="jpeg">高清 JPEG</option><option value="png">无损 PNG</option></select></label>
+      <button id="original" class="secondary">原图 100%</button><button id="fullscreen" class="secondary">放大全屏</button><span id="frame-size"></span></div>
+    <div id="screen"><img id="preview" alt="远端实时画面"></div>
     <details><summary>调试事件</summary><pre id="events"></pre></details>
   </section>
 </main>
@@ -39,13 +48,17 @@
   const input=document.querySelector('#input'), send=document.querySelector('#send'), cancel=document.querySelector('#cancel');
   const status=document.querySelector('#status'), chat=document.querySelector('#chat'), preview=document.querySelector('#preview');
   const times=new Map(), revisions=new Map(), seenFrames=new Set(); let ws, seq=0, currentFrame, frameBusy=false, frameUrl;
-  const controlWords=['ok','确认','提交','开始','取消','停止','停'];
+  const controlWords=['取消','停止','停'];
+  const screen=document.querySelector('#screen');
+  document.querySelector('#original').onclick=()=>{screen.classList.toggle('original');document.querySelector('#original').textContent=screen.classList.contains('original')?'适配窗口':'原图 100%';};
+  document.querySelector('#fullscreen').onclick=()=>screen.requestFullscreen();
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.fullscreenElement){e.preventDefault();cancel.click();}});
   const base=location.origin+location.pathname.replace(/\/?$/,'/');
   const endpoint=path=>new URL(path,base);
   const controlPreview=t=>!!t.trim()&&controlWords.some(w=>w.startsWith(t.trim().toLowerCase()));
   function bubble(text,who='assistant'){const node=document.createElement('div');node.className='bubble '+who;node.textContent=text;chat.append(node);chat.scrollTop=chat.scrollHeight;}
   function post(kind,text=''){if(ws?.readyState!==WebSocket.OPEN)return;const number=++seq;times.set(number,performance.now());ws.send(JSON.stringify({kind,text,seq:number}));if(times.size>500)times.delete(times.keys().next().value);}
-  function update(){if(!controlPreview(input.value))post('input',input.value);}
+  function update(){if(!controlPreview(input.value)){currentFrame=undefined;delete status.dataset.query;document.querySelector('#visible').textContent='—';status.textContent='正在准备…';post('input',input.value);}}
   input.addEventListener('input',e=>{if(!e.isComposing)update();});input.addEventListener('compositionend',update);
   input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();send.click();}});
   send.onclick=()=>{const text=input.value.trim();if(!text)return;post('message',text);bubble(text,'user');input.value='';input.focus();};
@@ -53,19 +66,21 @@
   function ms(value){return typeof value==='number'?Math.round(value)+' ms':'—';}
   function connect(){const address=endpoint('ws');address.protocol=location.protocol==='https:'?'wss:':'ws:';ws=new WebSocket(address);
     ws.onmessage=e=>{const row=JSON.parse(e.data);document.querySelector('#events').textContent=(JSON.stringify(row)+'\n'+document.querySelector('#events').textContent).slice(0,7000);
-      if(row.kind==='connected'){input.disabled=send.disabled=cancel.disabled=false;status.textContent='已就绪，开始输入搜索请求。';bubble('我会先预填搜索框，等你发送 OK 再提交。');}
+      if(row.kind==='connected'){input.disabled=send.disabled=cancel.disabled=false;status.textContent='已就绪，开始输入请求。';bubble('输入时我会准备动作，按 Enter 就执行。');}
       if(row.kind==='input_received'){currentFrame=undefined;document.querySelector('#visible').textContent='—';revisions.set(row.revision,times.get(row.client_seq));if(revisions.size>500)revisions.delete(revisions.keys().next().value);status.textContent='正在理解输入…';}
-      if(row.kind==='prefilled'){currentFrame=row.revision;status.textContent='已预填「'+row.query+'」，等待完整请求和 OK。';document.querySelector('#model').textContent=ms(row.model_ms);document.querySelector('#browser').textContent=ms(row.browser_ms);}
-      if(row.kind==='confirmation_received')status.textContent='已收到 OK，正在确认并提交…';
+      if(row.kind==='prefilled'){currentFrame=row.revision;status.dataset.query=row.query;status.textContent='已准备「'+row.query+'」，按 Enter 执行。';document.querySelector('#model').textContent=ms(row.model_ms);document.querySelector('#browser').textContent=ms(row.browser_ms);}
+      if(row.kind==='execution_requested')status.textContent='已收到 Enter，正在执行…';
       if(row.kind==='submitted'){status.textContent='已提交搜索「'+row.query+'」。';bubble('已提交搜索：'+row.query);}
       if(row.kind==='cancelled'){currentFrame=undefined;status.textContent='已停止。';}
       if(row.kind==='no_search_intent')status.textContent='继续输入，搜索内容还不明确。';
       if(['error','confirmation_refused','unavailable'].includes(row.kind)){status.textContent=row.reason;bubble(row.reason);}
     };ws.onclose=()=>{input.disabled=send.disabled=cancel.disabled=true;status.textContent='连接已关闭。刷新页面开启新会话。';};
   }
-  async function frame(){if(frameBusy)return;frameBusy=true;try{const res=await fetch(endpoint('frame?t='+Date.now()));if(!res.ok)return;
+  async function frame(){if(frameBusy)return;frameBusy=true;try{const source=document.querySelector('#screen-source').value, format=document.querySelector('#screen-format').value;
+    const res=await fetch(endpoint('frame?source='+source+'&image_format='+format+'&t='+Date.now()));if(!res.ok)return;
     const revision=Number(res.headers.get('X-Draft-Revision')), blob=await res.blob(), next=URL.createObjectURL(blob);
     await new Promise((resolve,reject)=>{preview.onload=resolve;preview.onerror=reject;preview.src=next;});if(frameUrl)URL.revokeObjectURL(frameUrl);frameUrl=next;
+    document.querySelector('#frame-size').textContent=preview.naturalWidth+' × '+preview.naturalHeight;
     if(revision===currentFrame&&!seenFrames.has(revision)&&revisions.has(revision)){seenFrames.add(revision);const elapsed=performance.now()-revisions.get(revision);document.querySelector('#visible').textContent=ms(elapsed);if(ws?.readyState===WebSocket.OPEN)ws.send(JSON.stringify({kind:'frame_visible',revision,client_ms:elapsed}));}
   }catch(e){}finally{frameBusy=false;}}
   async function start(){const res=await fetch(endpoint('health')), health=await res.json();document.querySelector('#mode').textContent=health.model==='offline-fixture'?'离线链路测试 · 未运行 4B 模型':'模型：'+health.model+' · 搜索：'+health.search_engine;

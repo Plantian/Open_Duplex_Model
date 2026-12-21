@@ -31,32 +31,29 @@ async def main(args):
         await page.wait_for_function("!document.querySelector('#input').disabled")
         field = page.locator("#input")
         before = (await client_get(args.url + "/events"))["submissions"]
-        for text in ["请搜索一下北", "请搜索一下北京", "请搜索一下北京的天气"]:
+        for text, terms in [("请搜索一下北京", ["北京"]), ("请搜索一下北京的天气", ["北京", "天气"])]:
             await field.fill(text)
             await page.wait_for_function(
-                "q => document.querySelector('#status').textContent.includes('已预填「'+q+'」')",
-                arg=text.removeprefix("请搜索一下"), timeout=15000,
+                "terms => document.querySelector('#status').textContent.startsWith('已准备') && "
+                "terms.every(t => document.querySelector('#status').dataset.query.includes(t))",
+                arg=terms, timeout=15000,
             )
         assert (await client_get(args.url + "/events"))["submissions"] == before
         await page.screenshot(path=str(output / "prefill.png"))
-        await field.press("Enter")
-        await field.fill("OK")
-        await asyncio.sleep(.2)
-        assert (await client_get(args.url + "/events"))["submissions"] == before
+        prepared = await page.locator("#status").get_attribute("data-query")
         await field.press("Enter")
         await page.wait_for_function("document.querySelector('#status').textContent.startsWith('已提交搜索')", timeout=15000)
         receipts = (await client_get(args.url + "/events"))["submissions"]
-        assert receipts == before + ["北京的天气"], receipts
+        assert receipts == before + [prepared], receipts
         await page.screenshot(path=str(output / "submitted.png"))
-        await field.fill("OK")
         await field.press("Enter")
         await asyncio.sleep(.2)
         assert (await client_get(args.url + "/events"))["submissions"] == receipts
         # A new search can prepare, then cancellation must revoke it.
         await field.fill("请搜索一下上海天气")
-        await page.wait_for_function("document.querySelector('#status').textContent.includes('已预填「上海天气」')", timeout=15000)
+        await page.wait_for_function("document.querySelector('#status').textContent.startsWith('已准备') && "
+                                    "document.querySelector('#status').dataset.query.includes('上海')", timeout=15000)
         await page.locator("#cancel").click()
-        await field.fill("OK")
         await field.press("Enter")
         await asyncio.sleep(.2)
         assert (await client_get(args.url + "/events"))["submissions"] == receipts
@@ -64,8 +61,8 @@ async def main(args):
         data = await client_get(args.url + "/events")
         timings = [r["server_ms"] for r in data["events"] if r["kind"] == "prefilled"]
         visible = [r["client_ms"] for r in data["events"] if r["kind"] == "frame_visible"]
-        result = {"health": health, "checks": ["incremental_native_prefill", "no_submit_before_ok_message",
-                  "form_received_expected_query", "duplicate_ok_does_not_resubmit", "cancel_revokes_action"],
+        result = {"health": health, "checks": ["incremental_native_prefill", "no_submit_while_typing",
+                  "single_enter_executes", "duplicate_enter_does_not_resubmit", "cancel_revokes_action"],
                   "server_prefill_ms": timings, "client_visible_ms": visible,
                   "median_server_ms": statistics.median(timings), "submissions": receipts}
         (output / "summary.json").write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n")

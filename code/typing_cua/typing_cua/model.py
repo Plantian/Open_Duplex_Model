@@ -8,11 +8,22 @@ from dataclasses import dataclass
 
 import httpx
 
-SYSTEM_PROMPT = """你是实时打字助手的搜索意图提取器。用户的输入可能尚未写完。
-如果当前文字已经明确要求搜索，提取当前已有的搜索内容；否则返回 null。
-query 必须是输入中的连续原文，不能补全、改写或猜测后续文字。没有搜索内容时返回 null。
-只输出一个 JSON 对象：{\"query\":\"搜索内容\"} 或 {\"query\":null}。
-不回答问题，不输出分析，不执行搜索，不输出其他字段。"""
+SYSTEM_PROMPT = """你是电脑助手的搜索参数规划器，输入可能尚未写完。
+只输出 {"object":"要查的核心对象","need":"最核心的动作或限定词"}。
+对象放在前面；need只保留一个核心词。两个值必须是输入原文中的连续片段，不加词，不合并分散片段。
+去掉疑问词和泛泛的方法、方式、对策。保留对象中的地点和时间。
+例：怎么提高学习效率 => {"object":"学习效率","need":"提高"}。
+没有需求词时need为null。闲聊或没有对象时两个值均为null。只输出JSON，不回答、不分析。"""
+
+EXPLICIT_SEARCH_PROMPT = """用户已明确要求搜索，输入是搜索参数，可能尚未写完。
+只输出 {"query":"输入原文"}，完整复制输入，不改写、不回答、不执行。"""
+
+
+def search_body(text: str) -> str:
+    match = re.search(r"(?:^|[\s，,。；;])(?:请\s*)?(?:搜索|查找|查询|查阅|搜)(?:一下|下|\s+)\s*(.*)", text)
+    if not match:
+        match = re.match(r"(?:请|帮我)\s*(?:搜索|查找|查询|查阅|搜)\s*(.*)", text)
+    return match.group(1).strip() if match else text.strip()
 
 
 @dataclass(frozen=True)
@@ -26,16 +37,50 @@ def parse_draft(raw: str, text: str, backend: str) -> Draft:
         result = json.loads(raw)
     except json.JSONDecodeError as exc:
         raise ValueError("model output is not a complete JSON object") from exc
-    if not isinstance(result, dict) or set(result) != {"query"}:
-        raise ValueError("model output must contain only query")
-    query = result["query"]
+    if not isinstance(result, dict):
+        raise ValueError("model output must be an object")
+    if set(result) == {"object", "need"}:
+        topic, need = result["object"], result["need"]
+        if topic is None:
+            if need is not None:
+                raise ValueError("a null object must have a null need")
+            return Draft(None, backend)
+        values = [topic] + ([need] if need is not None else [])
+        if any(not isinstance(v, str) or not v.strip() or v.strip() not in text for v in values):
+            raise ValueError("object and need must come from the current input")
+        query = topic.strip()
+        if need is not None and need.strip() not in query:
+            query += " " + need.strip()
+    elif set(result) in ({"topic", "terms"}, {"entity", "terms"}):
+        topic, terms = result.get("entity", result.get("topic")), result["terms"]
+        if not isinstance(terms, list) or len(terms) > 8:
+            raise ValueError("terms must be a bounded list")
+        if topic is None:
+            if terms:
+                raise ValueError("a null topic must have no terms")
+            return Draft(None, backend)
+        if not isinstance(topic, str) or not topic.strip():
+            raise ValueError("topic must be nonempty text")
+        values = [topic, *terms]
+        if any(not isinstance(v, str) or not v.strip() or v.strip() not in text for v in values):
+            raise ValueError("topic and terms must come from the current input")
+        query = " ".join(dict.fromkeys(v.strip() for v in values))
+    elif set(result) == {"query"}:  # keeps the explicit offline fixture / older endpoints compatible
+        query = result["query"]
+    else:
+        raise ValueError("model output must contain object/need, topic/terms or query")
     if query is None:
         return Draft(None, backend)
     if not isinstance(query, str) or not query.strip():
         raise ValueError("query must be nonempty text or null")
     query = query.strip()
-    if len(query) > 200 or query not in text:
-        raise ValueError("query must be a bounded substring of the current input")
+    parts = query.split()
+    if len(query) > 200 or any(part not in text for part in parts):
+        raise ValueError("each search term must occur in the current input")
+    if len(query) == 1 and search_body(text) != query:
+        raise ValueError("a single character cannot stand for a longer search request")
+    if re.fullmatch(r"(?:请\s*)?(?:搜索|查找|查询|查阅|搜)(?:一下|下)?", query) and search_body(text) != query:
+        return Draft(None, backend)
     return Draft(query, backend)
 
 
@@ -51,10 +96,15 @@ class ModelClient:
         )
 
     async def extract(self, text: str) -> Draft:
+        content_text = search_body(text)
+        if not content_text:
+            return Draft(None, "empty-input-rule")
+        explicit = content_text != text.strip()
+        prompt = EXPLICIT_SEARCH_PROMPT if explicit else SYSTEM_PROMPT
         payload = {
             "model": self.model,
-            "messages": [{"role": "system", "content": SYSTEM_PROMPT},
-                         {"role": "user", "content": text}],
+            "messages": [{"role": "system", "content": prompt},
+                         {"role": "user", "content": content_text}],
             "temperature": 0,
             "max_tokens": 96,
             "stream": True,
@@ -77,10 +127,16 @@ class ModelClient:
                     continue
                 content += choices[0].get("delta", {}).get("content") or ""
                 try:
-                    return parse_draft(content, text, self.model)
+                    draft = parse_draft(content, content_text, self.model)
+                    if explicit and draft.query != content_text:
+                        raise ValueError("explicit search parameters must be preserved")
+                    return draft
                 except ValueError:
                     pass
-        return parse_draft(content, text, self.model)
+        draft = parse_draft(content, content_text, self.model)
+        if explicit and draft.query != content_text:
+            raise ValueError("explicit search parameters must be preserved")
+        return draft
 
     async def wait_ready(self, seconds: int = 600):
         deadline = time.monotonic() + seconds
